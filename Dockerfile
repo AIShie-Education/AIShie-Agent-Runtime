@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 
 # Build the TypeScript runner on Node 22, then remove development-only
 # packages. Production dependencies stay beside dist in the final image.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS runner-build
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS runner-build
 WORKDIR /src/runner
 COPY runner/package.json runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -29,7 +29,7 @@ RUN npm run typecheck && npm run build && npm prune --omit=dev
 
 # One small image, one process tree: aishie-runtime starts and supervises the
 # loopback Node runner. No LibreOffice, Tesseract, Poppler or CJK font bundle.
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && apt-get clean \
