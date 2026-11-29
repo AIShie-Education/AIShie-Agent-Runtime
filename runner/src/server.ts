@@ -3,13 +3,15 @@ import { isIP } from "node:net";
 import { errorEvent } from "./errors.js";
 import { probeModel, defaultProbeDependencies, type ProbeDependencies } from "./probe.js";
 import { defaultRunDependencies, executeRun, type RunDependencies } from "./run.js";
-import { ProbeRequestSchema, RunRequestSchema, type RunnerEvent } from "./types.js";
+import { defaultTranscribeDependencies, transcribePDF, type TranscribeDependencies } from "./transcribe.js";
+import { ProbeRequestSchema, RunRequestSchema, TranscribeRequestSchema, type RunnerEvent } from "./types.js";
 
-const MAX_BODY_BYTES = 40 * 1024 * 1024;
+const MAX_BODY_BYTES = 80 * 1024 * 1024;
 
 export interface RunnerHTTPDependencies {
   run: RunDependencies;
   probe: ProbeDependencies;
+  transcribe?: TranscribeDependencies;
 }
 
 export interface RunnerHTTPServer {
@@ -52,6 +54,7 @@ function ndjson(response: ServerResponse, event: RunnerEvent): void {
 export function createRunnerHTTPServer(dependencies: RunnerHTTPDependencies = {
   run: defaultRunDependencies,
   probe: defaultProbeDependencies,
+  transcribe: defaultTranscribeDependencies,
 }): RunnerHTTPServer {
   const active = new Set<AbortController>();
   let closing = false;
@@ -70,7 +73,7 @@ export function createRunnerHTTPServer(dependencies: RunnerHTTPDependencies = {
       json(response, 200, { status: "ok" });
       return;
     }
-    if (path !== "/run" && path !== "/probe") { json(response, 404, { error: { code: "not_found", message: "Not found." } }); return; }
+    if (path !== "/run" && path !== "/probe" && path !== "/transcribe") { json(response, 404, { error: { code: "not_found", message: "Not found." } }); return; }
     if (request.method !== "POST") { json(response, 405, { error: { code: "method_not_allowed", message: "Method not allowed." } }); return; }
     if (closing) { json(response, 503, { error: { code: "unavailable", message: "The runner is stopping." } }); return; }
     let input: unknown;
@@ -80,6 +83,24 @@ export function createRunnerHTTPServer(dependencies: RunnerHTTPDependencies = {
       if (!parsed.success) { json(response, 400, { error: { code: "bad_request", message: "The probe request is invalid." } }); return; }
       const result = await probeModel(parsed.data, dependencies.probe);
       json(response, 200, result);
+      return;
+    }
+    if (path === "/transcribe") {
+      const parsed = TranscribeRequestSchema.safeParse(input);
+      if (!parsed.success) { json(response, 400, { error: { code: "bad_request", message: "The transcribe request is invalid." } }); return; }
+      const controller = new AbortController();
+      active.add(controller);
+      const abort = () => { if (!response.writableEnded) controller.abort(); };
+      request.once("aborted", abort);
+      response.once("close", abort);
+      try {
+        const result = await transcribePDF(parsed.data, controller.signal, dependencies.transcribe ?? defaultTranscribeDependencies);
+        if (!response.writableEnded && !response.destroyed) json(response, 200, result);
+      } finally {
+        active.delete(controller);
+        request.removeListener("aborted", abort);
+        response.removeListener("close", abort);
+      }
       return;
     }
     const parsed = RunRequestSchema.safeParse(input);

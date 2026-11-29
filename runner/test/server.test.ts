@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRunnerHTTPServer, type RunnerHTTPServer } from "../src/server.js";
 import type { ProbeDependencies } from "../src/probe.js";
 import type { RunDependencies } from "../src/run.js";
+import type { TranscribeDependencies } from "../src/transcribe.js";
 import type { RunnerEvent } from "../src/types.js";
 import { FakeMCP, model, request } from "./helpers.js";
 
@@ -117,5 +118,68 @@ describe("loopback HTTP server", () => {
     expect(signal?.aborted).toBe(true);
     for (let i = 0; i < 50 && !client.close.mock.calls.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(client.close).toHaveBeenCalledOnce();
+  });
+
+  it("serves /transcribe JSON responses and aborts on client disconnect", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const transcribeDeps: TranscribeDependencies = {
+      createEgress: () => ({ fetch: vi.fn(), close: vi.fn(async () => undefined) }),
+      createProvider: () => ({ model: { modelId: "mock" } as never, provider: "mock" }),
+      generateText: async (options) => {
+        signals.push(options.abortSignal);
+        if ((options.messages?.[0]?.content?.[0] as { text?: string })?.text === "hang") {
+          await new Promise<never>((_resolve, reject) => {
+            options.abortSignal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          });
+        }
+        return {
+          text: "## 第 1 頁\n\nContent",
+          finishReason: "stop",
+          usage: { inputTokens: 15, outputTokens: 6 },
+        };
+      },
+    };
+    const base = await listen(createRunnerHTTPServer({
+      run: runDeps(new FakeMCP(), simpleStream),
+      probe: probeDeps(),
+      transcribe: transcribeDeps,
+    }));
+    const pdfBase64 = Buffer.from("%PDF-1.4\n%%EOF\n", "ascii").toString("base64");
+    const okResp = await fetch(`${base}/transcribe`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        system_prompt: "sys",
+        user_prompt: "page 1",
+        pdf_base64: pdfBase64,
+        filename: "lec.pdf",
+        model: model(),
+      }),
+    });
+    expect(okResp.status).toBe(200);
+    expect(await okResp.json()).toEqual({
+      status: "ok",
+      text: "## 第 1 頁\n\nContent",
+      finish_reason: "stop",
+      usage: { input: 15, output: 6, reasoning: 0, cache_read: 0, cache_write: 0 },
+    });
+
+    const abortController = new AbortController();
+    const pending = fetch(`${base}/transcribe`, {
+      method: "POST",
+      signal: abortController.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        system_prompt: "sys",
+        user_prompt: "hang",
+        pdf_base64: pdfBase64,
+        model: model(),
+      }),
+    });
+    for (let i = 0; i < 50 && signals.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    abortController.abort();
+    await expect(pending).rejects.toThrow();
+    for (let i = 0; i < 50 && !signals[1]?.aborted; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(signals[1]?.aborted).toBe(true);
   });
 });

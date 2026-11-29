@@ -239,3 +239,46 @@ func TestAnyBitOfTheSignatureChangedIsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyService(t *testing.T) {
+	s := newSigner(t)
+	v := verifier(keysOf{s.kid: s.public()}, at)
+	svcClaims := func(edit func(map[string]any)) map[string]any {
+		c := map[string]any{
+			"iss": issuer, "aud": audience, "sub": ServiceCore,
+			"iat": at.Unix(), "nbf": at.Unix(), "exp": at.Add(2 * time.Minute).Unix(),
+			"jti": "svc-1", "kind": "service",
+		}
+		if edit != nil {
+			edit(c)
+		}
+		return c
+	}
+	tok := s.sign(t, s.header(), svcClaims(nil))
+	if err := v.VerifyService(context.Background(), tok, ServiceCore); err != nil {
+		t.Fatalf("VerifyService: %v", err)
+	}
+	// Human verifier strictly rejects service assertions.
+	if _, err := v.Verify(context.Background(), tok); err == nil {
+		t.Fatal("Verify accepted service assertion")
+	}
+	// Service verifier strictly rejects human assertions, wrong subject, wrong audience, and expired tokens.
+	humanTok := s.sign(t, s.header(), claimsOf())
+	for _, tc := range []struct {
+		name, tok, reason string
+		now               time.Time
+	}{
+		{"human", humanTok, ReasonInvalid, at},
+		{"wrong sub", s.sign(t, s.header(), svcClaims(func(c map[string]any) { c["sub"] = "service:other" })), ReasonInvalid, at},
+		{"wrong aud", s.sign(t, s.header(), svcClaims(func(c map[string]any) { c["aud"] = "https://other" })), ReasonInvalid, at},
+		{"expired", tok, ReasonExpired, at.Add(3 * time.Minute)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := verifier(keysOf{s.kid: s.public()}, tc.now).VerifyService(context.Background(), tc.tok, ServiceCore)
+			var e *Error
+			if !errors.As(err, &e) || e.Reason != tc.reason {
+				t.Fatalf("got %v, want %s", err, tc.reason)
+			}
+		})
+	}
+}

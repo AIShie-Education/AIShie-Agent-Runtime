@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/provider"
 )
 
 // DefaultURL is the loopback runner's listener.
@@ -210,4 +212,67 @@ func (c *Client) Probe(ctx context.Context, model Model) (ProbeResult, error) {
 		return ProbeResult{}, errors.New("runner: unknown /probe result")
 	}
 	return out, nil
+}
+
+// Transcribe runs a single stateless PDF transcription call through POST /transcribe.
+func (c *Client) Transcribe(ctx context.Context, tr TranscribeRequest) (*TranscribeResult, error) {
+	if c.targetErr != nil {
+		return nil, c.targetErr
+	}
+	body, err := json.Marshal(tr)
+	if err != nil {
+		return nil, fmt.Errorf("runner: encode transcribe: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/transcribe", bytes.NewReader(body)) // #nosec G704 -- target is a validated loopback IP; redirects are disabled.
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.http.Do(req) // #nosec G704 -- NewClient validates an IP-loopback URL and forbids redirects.
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &Error{Kind: "provider_failed", Retryable: true, Message: "the runner could not be reached"}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorResponseBody))
+		return nil, &Error{Kind: "provider_failed", Retryable: resp.StatusCode >= 500 || resp.StatusCode == 429,
+			HTTPStatus: resp.StatusCode, Message: "the runner refused the request"}
+	}
+	var out struct {
+		Status       string         `json:"status"`
+		Text         string         `json:"text"`
+		FinishReason string         `json:"finish_reason"`
+		Usage        provider.Usage `json:"usage"`
+		Error        *struct {
+			Kind       string `json:"kind"`
+			Retryable  bool   `json:"retryable"`
+			HTTPStatus *int   `json:"http_status"`
+			Message    string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxTranscribeResponseBytes)).Decode(&out); err != nil {
+		return nil, errors.New("runner: invalid /transcribe response")
+	}
+	switch out.Status {
+	case "ok":
+		return &TranscribeResult{Text: out.Text, FinishReason: out.FinishReason, Usage: out.Usage}, nil
+	case "error":
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if out.Error == nil {
+			return nil, errors.New("runner: /transcribe returned empty error")
+		}
+		e := &Error{Kind: out.Error.Kind, Retryable: out.Error.Retryable, Message: out.Error.Message}
+		if out.Error.HTTPStatus != nil {
+			e.HTTPStatus = *out.Error.HTTPStatus
+		}
+		return nil, e
+	default:
+		return nil, errors.New("runner: unknown /transcribe status")
+	}
 }

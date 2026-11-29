@@ -55,7 +55,7 @@ function modelMessages(messages: RunMessage[]): ModelMessage[] {
   });
 }
 
-function usageOf(raw: {
+export function usageOf(raw: {
   inputTokens?: number;
   outputTokens?: number;
   inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number };
@@ -174,7 +174,7 @@ export async function executeRun(
   }
 }
 
-function detectOpenRouter(model: RunRequest["model"]): boolean {
+export function detectOpenRouter(model: RunRequest["model"]): boolean {
   if (!model.base_url) return false;
   try { return new URL(model.base_url).hostname.toLowerCase().endsWith("openrouter.ai"); } catch { return false; }
 }

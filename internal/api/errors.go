@@ -104,6 +104,9 @@ const (
 	// not have, or OpenRouter not reached with no list kept.
 	ReasonOpenRouterModelNotFound = "openrouter_model_not_found"
 	ReasonOpenRouterUnavailable   = "openrouter_unavailable"
+	// Core-initiated PDF transcription service.
+	ReasonRunnerUnavailable = "runner_unavailable"
+	ReasonTranscribeFailed  = "transcribe_failed"
 )
 
 // maxMessage bounds a message, in bytes, as Core's apperr.Clip does.

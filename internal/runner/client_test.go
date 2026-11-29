@@ -195,3 +195,42 @@ func TestModelOf(t *testing.T) {
 		t.Errorf("ModelOf = %+v", m)
 	}
 }
+
+func TestClientTranscribe(t *testing.T) {
+	t.Parallel()
+	var gotReq TranscribeRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/transcribe" || r.Method != http.MethodPost {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&gotReq); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if gotReq.Filename == "fail.pdf" {
+			_, _ = fmt.Fprintln(w, `{"status":"error","error":{"kind":"context_overflow","retryable":false,"http_status":400,"message":"too large"}}`)
+			return
+		}
+		_, _ = fmt.Fprintln(w, `{"status":"ok","text":"## 第 1 頁\n\nHi","finish_reason":"stop","usage":{"input":10,"output":5,"reasoning":0,"cache_read":0,"cache_write":0}}`)
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, srv.Client())
+	res, err := c.Transcribe(t.Context(), TranscribeRequest{
+		SystemPrompt: "sys", UserPrompt: "user", PDFBase64: "JVBERi0xLjQK", Filename: "doc.pdf", Model: testModel(), TimeoutMS: 5000,
+	})
+	if err != nil {
+		t.Fatalf("Transcribe: %v", err)
+	}
+	if res.Text != "## 第 1 頁\n\nHi" || res.FinishReason != "stop" || res.Usage.Input != 10 {
+		t.Fatalf("res = %+v", res)
+	}
+
+	_, err = c.Transcribe(t.Context(), TranscribeRequest{
+		SystemPrompt: "sys", UserPrompt: "user", PDFBase64: "JVBERi0xLjQK", Filename: "fail.pdf", Model: testModel(), TimeoutMS: 5000,
+	})
+	var re *Error
+	if !errors.As(err, &re) || re.Kind != "context_overflow" || re.Retryable || re.HTTPStatus != 400 {
+		t.Fatalf("err = %#v", err)
+	}
+}

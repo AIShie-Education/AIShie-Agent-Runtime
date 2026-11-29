@@ -203,6 +203,8 @@ func New(o Options) *Server {
 	}
 	s.mux.Handle("GET "+Prefix+"info", s.public(s.info))
 	s.mux.Handle("GET "+Prefix+"me", s.authed(s.me))
+	s.mux.Handle("POST "+Prefix+"services/core/transcribe/probe", s.coreService(s.serviceTranscribeProbe))
+	s.mux.Handle("POST "+Prefix+"services/core/transcribe", s.coreService(s.serviceTranscribe))
 	s.mux.Handle("GET "+Prefix+"chat/approvals", s.authedBody(s.chatListApprovals))
 	s.mux.Handle("GET "+Prefix+"chat/approvals/{approval_id}", s.authed(s.chatGetApproval))
 	s.mux.Handle("GET "+Prefix+"chat/approvals/{approval_id}/attachments/{attachment_id}", s.authed(s.chatApprovalAttachment))

@@ -105,16 +105,34 @@ type ProbeRequest struct {
 
 // Probe results shared with the management API.
 const (
-	ResultOK             = "ok"
-	ResultKeyRefused     = "key_refused"
-	ResultModelNotFound  = "model_not_found"
-	ResultKeyAccepted    = "key_accepted"
-	ResultUnreachable    = "unreachable"
-	ProbeTimeout         = 25 * time.Second
-	maxProbeTimeoutMS    = 60000
-	maxNDJSONEventBytes  = 4 << 20
-	maxErrorResponseBody = 4096
+	ResultOK                   = "ok"
+	ResultKeyRefused           = "key_refused"
+	ResultModelNotFound        = "model_not_found"
+	ResultKeyAccepted          = "key_accepted"
+	ResultUnreachable          = "unreachable"
+	ProbeTimeout               = 25 * time.Second
+	maxProbeTimeoutMS          = 60000
+	maxNDJSONEventBytes        = 4 << 20
+	maxErrorResponseBody       = 4096
+	maxTranscribeResponseBytes = 8 << 20
 )
+
+// TranscribeRequest is POST /transcribe's JSON body.
+type TranscribeRequest struct {
+	SystemPrompt string `json:"system_prompt"`
+	UserPrompt   string `json:"user_prompt"`
+	PDFBase64    string `json:"pdf_base64"`
+	Filename     string `json:"filename,omitempty"`
+	Model        Model  `json:"model"`
+	TimeoutMS    int64  `json:"timeout_ms,omitempty"`
+}
+
+// TranscribeResult is POST /transcribe's success payload.
+type TranscribeResult struct {
+	Text         string         `json:"text"`
+	FinishReason string         `json:"finish_reason"`
+	Usage        provider.Usage `json:"usage"`
+}
 
 // ProbeResult is the safe classification returned by /probe. It never
 // includes an upstream error message.

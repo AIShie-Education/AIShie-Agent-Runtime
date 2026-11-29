@@ -24,21 +24,21 @@ func readCatalogue(t *testing.T) []byte {
 	return b
 }
 
-// TestCatalogueSnapshot holds the pinned catalogue to what it is: 192
-// tools, 72 reads, 115 writes and five ephemeral writes (conversation.draft,
-// the transcription service's document_text.queue and .renew, and the agent
-// runtime's agent_runtime.rendition_claim and .rendition_renew), every name
-// within [a-z_]+ and at most 64 characters, which every provider takes; the
-// longest, 34, is agent_runtime_rendition_upload_url, a site service's,
-// offered to no model (§1.2 counts an earlier Core's).
+// TestCatalogueSnapshot holds the pinned catalogue to what it is: 196
+// tools, 74 reads, 116 writes and six ephemeral writes (conversation.draft,
+// the transcription service's document_text.queue, .renew and .admin_test, and
+// the agent runtime's agent_runtime.rendition_claim and .rendition_renew),
+// every name within [a-z_]+ and at most 64 characters, which every provider
+// takes; the longest, 34, is agent_runtime_rendition_upload_url, a site
+// service's, offered to no model (§1.2 counts an earlier Core's).
 func TestCatalogueSnapshot(t *testing.T) {
 	c, err := ParseCatalogue(readCatalogue(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	tools := c.Tools()
-	if len(tools) != 192 || c.Len() != 192 {
-		t.Fatalf("%d tools, want 192", len(tools))
+	if len(tools) != 196 || c.Len() != 196 {
+		t.Fatalf("%d tools, want 196", len(tools))
 	}
 	name := regexp.MustCompile(`^[a-z_]+$`)
 	reads, writes, ephemeral, longest := 0, 0, 0, 0
@@ -56,7 +56,8 @@ func TestCatalogueSnapshot(t *testing.T) {
 			}
 		case KindEphemeral:
 			ephemeral++
-			if tl.Method != http.MethodPost || tl.Read() || !slices.Contains([]string{ToolDraft, "document_text_queue", "document_text_renew",
+			if tl.Method != http.MethodPost || tl.Read() || !slices.Contains([]string{ToolDraft, "document_text_admin_test",
+				"document_text_queue", "document_text_renew",
 				"agent_runtime_rendition_claim", "agent_runtime_rendition_renew"}, tl.MCPName) {
 				t.Errorf("%s is an ephemeral write at %s", tl.Name, tl.Method)
 			}
@@ -74,8 +75,8 @@ func TestCatalogueSnapshot(t *testing.T) {
 		}
 		longest = max(longest, len(tl.MCPName))
 	}
-	if reads != 72 || writes != 115 || ephemeral != 5 || longest != 34 {
-		t.Fatalf("%d reads, %d writes, %d ephemeral, the longest name %d; want 72, 115, 5, 34", reads, writes, ephemeral, longest)
+	if reads != 74 || writes != 116 || ephemeral != 6 || longest != 34 {
+		t.Fatalf("%d reads, %d writes, %d ephemeral, the longest name %d; want 74, 116, 6, 34", reads, writes, ephemeral, longest)
 	}
 	if !sort.SliceIsSorted(tools, func(i, j int) bool { return tools[i].MCPName < tools[j].MCPName }) {
 		t.Error("Tools is not sorted by MCP name")
@@ -252,7 +253,7 @@ func TestFetchCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Hash() != want.Hash() || c.Len() != 192 {
+	if c.Hash() != want.Hash() || c.Len() != 196 {
 		t.Fatalf("fetched %d tools, hash %s", c.Len(), c.Hash())
 	}
 

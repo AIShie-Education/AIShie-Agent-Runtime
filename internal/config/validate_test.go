@@ -394,8 +394,8 @@ func TestToolNamesTakeCoresCatalogue(t *testing.T) {
 	if err := json.Unmarshal(b, &cat); err != nil {
 		t.Fatal(err)
 	}
-	if len(cat.Tools) != 192 {
-		t.Fatalf("%d tools; the snapshot holds 192", len(cat.Tools))
+	if len(cat.Tools) != 196 {
+		t.Fatalf("%d tools; the snapshot holds 196", len(cat.Tools))
 	}
 	for _, tool := range cat.Tools {
 		name := strings.ReplaceAll(tool.Name, ".", "_")
