@@ -79,6 +79,16 @@ export const ProbeRequestSchema = z.union([
 ]);
 export type ProbeRequest = z.infer<typeof ProbeRequestSchema>;
 
+export const TranscribeRequestSchema = z.object({
+  system_prompt: z.string().min(1).max(200_000),
+  user_prompt: z.string().min(1).max(200_000),
+  pdf_base64: z.string().min(1).max(64_000_000),
+  filename: z.string().trim().min(1).max(255).default("document.pdf"),
+  model: ModelConfigSchema,
+  timeout_ms: z.number().int().min(1_000).max(600_000).default(300_000),
+}).strict();
+export type TranscribeRequest = z.infer<typeof TranscribeRequestSchema>;
+
 export interface Source {
   document_id: string;
   version_id: string;
@@ -172,3 +182,22 @@ export interface ProbeResult {
   provider_code: string | null;
   latency_ms: number;
 }
+
+export type TranscribeErrorKind = Extract<RunnerEvent, { type: "error" }>["kind"];
+
+export type TranscribeResponse =
+  | {
+      status: "ok";
+      text: string;
+      finish_reason: string;
+      usage: Usage;
+    }
+  | {
+      status: "error";
+      error: {
+        kind: TranscribeErrorKind;
+        retryable: boolean;
+        http_status: number | null;
+        message: string;
+      };
+    };
