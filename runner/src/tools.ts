@@ -17,7 +17,7 @@ import type {
 
 export const BUILTIN_DENY = [
   "conversation_*", "memory_*", "event_list", "action_list_mine", "action_withdraw",
-  "actor_*", "agent_*", "credential_*", "me_*", "service_*", "agent_runtime_*", "sso_*",
+  "actor_*", "agent_*", "credential_*", "oauth_client_*", "me_*", "service_*", "agent_runtime_*", "sso_*",
   "preset_*", "term_*", "department_*", "document_upload_url", "document_file", "document_purge",
   "document_rendition_retry", "document_text_*",
   "course_create", "course_update", "course_activate", "course_archive", "course_move",
