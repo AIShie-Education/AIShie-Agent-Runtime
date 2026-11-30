@@ -10,9 +10,47 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/config"
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/pricing"
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/provider"
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/registry"
 	runtimeRunner "github.com/AIShie-Education/AIShie-Agent-Runtime/internal/runner"
+	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/store"
 	"github.com/AIShie-Education/AIShie-Agent-Runtime/internal/webauth"
 )
+
+type serviceTranscribeResponse struct {
+	Text         string         `json:"text"`
+	FinishReason string         `json:"finish_reason"`
+	Usage        provider.Usage `json:"usage"`
+	CostPUSD     int64          `json:"cost_pusd"`
+	Priced       bool           `json:"priced"`
+	PriceVersion string         `json:"price_version,omitempty"`
+}
+
+func (s *Server) activePriceTable(ctx context.Context) *pricing.Table {
+	file := s.prices()
+	if s.o.Store == nil {
+		return file
+	}
+	pctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	stored, changed, err := s.o.Store.SitePrices(pctx)
+	if err != nil {
+		s.o.Log.Warn("services/core/transcribe: site prices unavailable")
+		return file
+	}
+	if len(stored) == 0 {
+		return file
+	}
+	rows := make([]pricing.Row, len(stored))
+	for i, p := range stored {
+		rows[i] = registry.PriceRow(p)
+	}
+	return file.WithSite(pricing.SiteVersion(changed), rows)
+}
 
 // TranscribeRunner is the narrow face of the loopback TypeScript runner used
 // for Core-initiated PDF transcription.
@@ -130,6 +168,7 @@ func (s *Server) serviceTranscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	started := s.o.Now()
 	timeout := time.Duration(req.TimeoutMS) * time.Millisecond
 	ctx, cancel := context.WithTimeout(r.Context(), timeout+10*time.Second)
 	defer cancel()
@@ -164,7 +203,61 @@ func (s *Server) serviceTranscribe(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+
+	finished := s.o.Now()
+	prov := strings.TrimSpace(req.Model.Provider)
+	if prov == "" {
+		var baseURL string
+		if req.Model.BaseURL != nil {
+			baseURL = *req.Model.BaseURL
+		}
+		prov = provider.DetectProvider(req.Model.Adapter, baseURL)
+	}
+	price, priced := s.lookup(s.activePriceTable(r.Context()), prov, req.Model.ModelID, finished)
+	var costPUSD int64
+	var priceVersion string
+	if priced {
+		priceVersion = price.Version
+		costPUSD = price.Cost(res.Usage)
+	}
+	if s.o.Store != nil {
+		lctx, lcancel := context.WithTimeout(context.WithoutCancel(r.Context()), storeTimeout)
+		call := store.LLMCall{
+			ID:           uuid.NewString(),
+			Kind:         store.CallTranscription,
+			At:           finished,
+			Adapter:      req.Model.Adapter,
+			Provider:     prov,
+			Model:        req.Model.ModelID,
+			Stop:         res.FinishReason,
+			RawStop:      res.FinishReason,
+			Input:        res.Usage.Input,
+			CacheRead:    res.Usage.CacheRead,
+			CacheWrite:   res.Usage.CacheWrite,
+			Output:       res.Usage.Output,
+			Reasoning:    res.Usage.Reasoning,
+			Estimated:    res.Usage.Estimated,
+			RawUsage:     runtimeRunner.RawUsage(res.Usage),
+			PriceVersion: priceVersion,
+			CostPUSD:     costPUSD,
+			KeySource:    config.KeySchool,
+			LatencyMS:    max(finished.Sub(started).Milliseconds(), 0),
+		}
+		if recErr := s.o.Store.RecordLLMCall(lctx, call); recErr != nil {
+			s.o.Log.Warn("services/core/transcribe: failed to record llm call",
+				"provider", prov, "model", req.Model.ModelID)
+		}
+		lcancel()
+	}
+
+	writeJSON(w, http.StatusOK, serviceTranscribeResponse{
+		Text:         res.Text,
+		FinishReason: res.FinishReason,
+		Usage:        res.Usage,
+		CostPUSD:     costPUSD,
+		Priced:       priced,
+		PriceVersion: priceVersion,
+	})
 }
 
 func validateRunnerModel(m *runtimeRunner.Model, at string) *Error {
