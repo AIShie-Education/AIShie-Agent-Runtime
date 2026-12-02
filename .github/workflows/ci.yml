@@ -2,8 +2,9 @@ name: CI
 
 # Runs on every pull request and on main. On a pull request it only checks. A
 # push to main whose lint, tests, end to end and build all pass is handed to
-# publish.yml, which pushes its image and deploys it to edge; releases come
-# from release.yml, on version tags.
+# publish.yml, which publishes static binaries and the Node runner bundle to the
+# rolling edge pre-release and dispatches AIShie-Deploy; releases come from
+# release.yml, on version tags.
 #
 # Every check calls a Makefile target, so `make ci` locally is the same thing.
 
@@ -151,12 +152,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: npm ci --prefix runner
+      - run: npm ci --prefix runner --no-audit --no-fund
       - run: make build
       - run: ./bin/aishie-runtime version
-      # Proves the Dockerfile still builds and the Go + Node image runs as
-      # deployed, without the old OCR/Office programs. Nothing is pushed.
-      - run: make docker-test
+      # Verify static cross-compilation and pruned runner bundle for Packer.
+      - name: Cross-compile static linux binaries & verify runner bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/cross"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags '-s -w' \
+              -o "$RUNNER_TEMP/cross/aishie-agent-runtime-linux-$arch" ./cmd/aishie-runtime
+            file "$RUNNER_TEMP/cross/aishie-agent-runtime-linux-$arch"
+          done
+          npm run build --prefix runner
+          npm prune --omit=dev --prefix runner
+          test -f runner/dist/index.js
+          tar -C runner -cf "$RUNNER_TEMP/cross/aishie-agent-runtime-runner.tar.gz" -z dist node_modules package.json
 
   vuln:
     runs-on: ubuntu-24.04
@@ -167,16 +178,14 @@ jobs:
           go-version-file: go.mod
       - run: make vuln
 
-  # A green push to main: its image, deployed to edge. Pull requests and
-  # the weekly run publish nothing. vuln does not hold it back; a new advisory
-  # is for a person to weigh, and it still shows red here.
+  # A green push to main: publish static binaries + runner bundle to the rolling
+  # edge pre-release and dispatch AIShie-Deploy. Pull requests and the weekly run
+  # publish nothing. vuln does not hold it back; a new advisory is for a person
+  # to weigh, and it still shows red here.
   publish:
     needs: [lint, runner, test, e2e, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
-      contents: read
-      packages: write
+      contents: write
     uses: ./.github/workflows/publish.yml
-    # A called workflow sees no secret its caller does not pass, and deploy.yml
-    # is two calls down: see its header.
     secrets: inherit

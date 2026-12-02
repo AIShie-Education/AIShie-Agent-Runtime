@@ -82,16 +82,8 @@ script-test: ## tests of scripts/ and deploy/, plus available shell checks
 vuln: ## known vulnerabilities in Go dependencies
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-.PHONY: docker
-docker: ## build the single Go + Node 22 image locally; never pushes
-	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t aishie-runtime:dev .
-
-.PHONY: docker-test
-docker-test: docker ## build the image and test run, runner health and shutdown
-	scripts/image_test.sh aishie-runtime:dev
-
 .PHONY: ci
-ci: lint script-test runner-ci test ## everything CI checks, except docker and vuln
+ci: lint script-test runner-ci test ## everything CI checks, except vuln
 
 .PHONY: clean
 clean: ## remove Go build output and runner dist (dependencies are kept)
