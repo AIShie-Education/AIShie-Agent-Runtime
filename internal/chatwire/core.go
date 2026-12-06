@@ -24,11 +24,11 @@ func (i MCPInspector) Inspect(ctx context.Context, cfg config.Core, token string
 	client := core.NewClient(caller)
 	actor, err := client.Me(core.WithPriority(ctx, core.PriorityAnswer))
 	if err != nil {
-		return nil, fmt.Errorf("chatwire: me_get: %w", err)
+		return nil, fmt.Errorf("chatwire: me_read profile: %w", err)
 	}
 	memberships, err := client.Memberships(core.WithPriority(ctx, core.PriorityAnswer))
 	if err != nil {
-		return nil, fmt.Errorf("chatwire: me_memberships: %w", err)
+		return nil, fmt.Errorf("chatwire: me_read memberships: %w", err)
 	}
 	return &CoreIdentity{Actor: *actor, Memberships: memberships, HasMemberships: true}, nil
 }

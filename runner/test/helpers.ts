@@ -30,7 +30,7 @@ export function request(overrides: Record<string, unknown> = {}): RunRequest {
     message_id: "message-1",
     attempt: 1,
     allow_writes: true,
-    allowed_tools: ["course_get", "course_materials_search", "document_get", "document_text", "document_create", "member_update_perms", "member_update_perms_bulk", "action_decide"],
+    allowed_tools: ["course_read", "materials_search", "document_read", "document_write", "member_manage", "action_judge"],
     denied_tools: [],
     seat: {
       self_member_id: "self",
@@ -57,6 +57,8 @@ export function definition(name: string, readOnly = true, schema?: Record<string
         course_id: { type: "string" },
         idempotency_key: { type: "string" },
         revises: { type: "string" },
+        view: { type: "string" },
+        action: { type: "string" },
         member_id: { type: "string" },
         role: { type: "string" },
         title: { type: "string" },

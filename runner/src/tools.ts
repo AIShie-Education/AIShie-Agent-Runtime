@@ -16,14 +16,20 @@ import type {
 } from "./types.js";
 
 export const BUILTIN_DENY = [
-  "conversation_*", "memory_*", "event_list", "action_list_mine", "action_withdraw",
-  "actor_*", "agent_*", "credential_*", "oauth_client_*", "me_*", "service_*", "agent_runtime_*", "sso_*",
-  "preset_*", "term_*", "department_*", "document_upload_url", "document_file", "document_purge",
-  "document_rendition_retry", "document_text_*",
-  "course_create", "course_update", "course_activate", "course_archive", "course_move",
-  "course_seat_instructor", "course_list", "course_join_link_create",
-  "member_add_delegate", "member_delegate_defaults", "member_reset_password", "peer_review_submit",
+  "conversation_*", "memory_*", "event_list", "action_withdraw",
+  "actor_*", "agent_*", "credential_*", "oauth_client_*", "me_*", "service_*", "agent_runtime_*", "sso_*", "transcription_*",
+  "preset_*", "term_*", "department_*", "course_admin_manage", "document_upload_url", "document_purge",
+  "member_add_delegate", "member_reset_password", "peer_review_submit",
 ] as const;
+
+export const DENIED_SUBOPS: Record<string, { field: "view" | "action"; values: readonly string[] }> = {
+  course_read: { field: "view", values: ["list"] },
+  member_read: { field: "view", values: ["delegate_defaults"] },
+  document_read: { field: "view", values: ["file"] },
+  document_write: { field: "action", values: ["text_update", "text_retranscribe", "rendition_retry"] },
+  join_link_manage: { field: "action", values: ["create"] },
+  action_list: { field: "view", values: ["mine"] },
+};
 
 const require = createRequire(import.meta.url);
 const addFormats = require("ajv-formats") as (instance: Ajv) => unknown;
@@ -77,7 +83,7 @@ function isWrite(definition: MCPToolDefinition): boolean {
 }
 
 function decides(name: string): boolean {
-  return name === "action_decide" || name === "action_review";
+  return name === "action_judge";
 }
 
 function sameID(a: string, b: string): boolean {
@@ -92,11 +98,18 @@ function protectedPeople(seat: Seat): string[] {
   return people;
 }
 
-function shownSchema(input: Record<string, unknown>): Record<string, unknown> {
+function shownSchema(input: Record<string, unknown>, name = ""): Record<string, unknown> {
   const schema = structuredClone(input);
   const properties = asRecord(schema.properties);
   if (properties) {
     for (const bound of BOUND) delete properties[bound];
+    const subop = DENIED_SUBOPS[name];
+    if (subop) {
+      const fieldProp = asRecord(properties[subop.field]);
+      if (fieldProp && Array.isArray(fieldProp.enum)) {
+        fieldProp.enum = fieldProp.enum.filter((val) => typeof val !== "string" || !subop.values.includes(val));
+      }
+    }
     schema.properties = properties;
   }
   if (Array.isArray(schema.required)) schema.required = schema.required.filter((key) => !BOUND.includes(key as typeof BOUND[number]));
@@ -184,7 +197,7 @@ export class SecureTools {
       const validate = schemaValidator(definition);
       tools[name] = tool({
         description: definition.description ?? definition.title ?? name,
-        inputSchema: jsonSchema(shownSchema(definition.inputSchema)),
+        inputSchema: jsonSchema(shownSchema(definition.inputSchema, name)),
         execute: async (input, options) => this.execute(definition, input, options.toolCallId, validate),
       });
     }
@@ -214,6 +227,13 @@ export class SecureTools {
         !request.allowed_tools.includes(name) || (write && !request.allow_writes)) {
         if (write) this.writes.refused++;
         envelope = refusal("forbidden", `${name} is not offered to the model.`);
+        return resultContent(envelope, request.limits.max_result_bytes);
+      }
+      const subop = DENIED_SUBOPS[name];
+      const inputObj = asRecord(input);
+      if (subop && inputObj && typeof inputObj[subop.field] === "string" && subop.values.includes(inputObj[subop.field] as string)) {
+        if (write) this.writes.refused++;
+        envelope = refusal("forbidden", `${name} (${subop.field}=${inputObj[subop.field]}) is not offered to the model.`);
         return resultContent(envelope, request.limits.max_result_bytes);
       }
       const prepared = await this.prepare(definition, input, validate);
@@ -315,7 +335,7 @@ export class SecureTools {
         return `${toolName} would change another agent of the person you act for; nothing was changed.`;
       }
     }
-    if (toolName !== "member_update_perms_bulk") return "";
+    if (toolName !== "member_manage" || stringField(args, "action") !== "update_perms_bulk") return "";
     const role = stringField(args, "role");
     if (!role) return "";
     for (const person of people) {
@@ -337,9 +357,10 @@ export class SecureTools {
 
   private async readSeat(id: string): Promise<{ role: string; principal: string } | null | undefined> {
     try {
-      const envelope = await callCore(this.context.client, "member_get", {
+      const envelope = await callCore(this.context.client, "member_read", {
         course_id: this.context.request.course_id,
         member_id: id,
+        view: "get",
       }, this.context.signal);
       if (envelope.status === "error" && envelope.error?.code === "not_found") return undefined;
       if (envelope.status !== "executed") return null;
@@ -356,10 +377,11 @@ export class SecureTools {
   private async agentOfRole(role: string, people: string[]): Promise<string | null> {
     let after = "";
     for (let page = 0; page < 10; page++) {
-      const envelope = await callCore(this.context.client, "member_list", {
+      const envelope = await callCore(this.context.client, "member_read", {
         course_id: this.context.request.course_id,
         role,
         limit: 200,
+        view: "list",
         ...(after ? { after } : {}),
       }, this.context.signal);
       if (envelope.status !== "executed") return null;
@@ -395,6 +417,11 @@ export async function listOfferedTools(
     for (const definition of result.tools) {
       const name = definition.name;
       if (!request.allowed_tools.includes(name) || deniedBy(name, BUILTIN_DENY) || deniedBy(name, request.denied_tools)) continue;
+      const subop = DENIED_SUBOPS[name];
+      if (subop) {
+        const enumVals = asRecord(asRecord(definition.inputSchema.properties)?.[subop.field])?.enum;
+        if (Array.isArray(enumVals) && enumVals.filter((val) => typeof val !== "string" || !subop.values.includes(val)).length === 0) continue;
+      }
       if (isWrite(definition) && !request.allow_writes) continue;
       definitions.push(definition);
     }

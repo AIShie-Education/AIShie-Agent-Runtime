@@ -27,14 +27,14 @@ describe("real AI SDK v7 multi-step loop", () => {
       {
         stream: stream([
           { type: "stream-start", warnings: [] },
-          { type: "tool-call", toolCallId: "call-1", toolName: "course_get", input: "{}" },
+          { type: "tool-call", toolCallId: "call-1", toolName: "course_read", input: `{"view":"get"}` },
           { type: "finish", usage: usage(10, 4), finishReason: { unified: "tool-calls", raw: "tool_calls" } },
         ] as LanguageModelV4StreamPart[]),
       },
       {
         stream: stream([
           { type: "stream-start", warnings: [] },
-          { type: "tool-call", toolCallId: "call-2", toolName: "course_get", input: "{}" },
+          { type: "tool-call", toolCallId: "call-2", toolName: "course_read", input: `{"view":"get"}` },
           { type: "finish", usage: usage(20, 6), finishReason: { unified: "tool-calls", raw: "tool_calls" } },
         ] as LanguageModelV4StreamPart[]),
       },
@@ -54,7 +54,7 @@ describe("real AI SDK v7 multi-step loop", () => {
       modelId: "mock-model",
       doStream: async () => outcomes[call++]!,
     });
-    const client = new FakeMCP([definition("course_get")]);
+    const client = new FakeMCP([definition("course_read")]);
     const dependencies = {
       ...defaultRunDependencies,
       createEgress: () => ({ fetch: vi.fn(), close: vi.fn(async () => undefined) }),

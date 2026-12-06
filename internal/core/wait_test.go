@@ -18,7 +18,7 @@ import (
 // Core from before them none.
 func TestCatalogueMaxWait(t *testing.T) {
 	c := testCatalogue(t)
-	for _, name := range []string{"conversation_inbox", "conversation_messages", "event_list"} {
+	for _, name := range []string{"conversation_inbox", "conversation_messages", "conversation_read", "event_list"} {
 		if got := c.MaxWait(name); got != 25*time.Second {
 			t.Errorf("%s waits up to %s, want 25s", name, got)
 		}

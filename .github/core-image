@@ -8,4 +8,4 @@
 # digest from the package's page or Core's CI run, write them below, refresh
 # the catalogue and the recorded fixtures from a Core of that version, and
 # push them together.
-ghcr.io/aishie-education/aishie-core:sha-e751b50@sha256:2411e843e6072ac12319d4d12c1146f97cc946a897c4f81d74201a588d522cc4
+release:edge

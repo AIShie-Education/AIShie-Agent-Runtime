@@ -29,8 +29,8 @@ type Attachment struct {
 	CreatedAt string  `json:"created_at"`
 }
 
-// ToolAttachment is conversation.attachment over MCP.
-const ToolAttachment = "conversation_attachment"
+// ToolAttachment is conversation.attachment over consolidated MCP.
+const ToolAttachment = "conversation_read"
 
 // ReasonRetracted is error.details.reason of conversation_attachment's
 // not_found for a file whose message was retracted.
@@ -50,17 +50,18 @@ type AttachmentFile struct {
 	ExpiresAt      string `json:"expires_at"`
 }
 
-// Attachment is conversation_attachment: the file attachmentID of the
-// course, which Core gives only to whoever may read its conversation (any
+// Attachment is conversation_read (view=attachment): the file attachmentID of
+// the course, which Core gives only to whoever may read its conversation (any
 // other caller is told not_found, as for a file that does not exist); one
 // whose message was retracted is not_found with reason retracted
 // (IsRetracted).
 func (c *Client) Attachment(ctx context.Context, courseID, attachmentID string) (*AttachmentFile, error) {
 	var r AttachmentFile
 	err := c.read(ctx, ToolAttachment, struct {
+		View         string `json:"view"`
 		CourseID     string `json:"course_id"`
 		AttachmentID string `json:"attachment_id"`
-	}{courseID, attachmentID}, &r)
+	}{"attachment", courseID, attachmentID}, &r)
 	return &r, err
 }
 

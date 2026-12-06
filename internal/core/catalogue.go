@@ -173,6 +173,9 @@ func (c *Catalogue) MaxWait(mcpName string) time.Duration {
 	if c == nil {
 		return 0
 	}
+	if mcpName == "conversation_read" {
+		mcpName = "conversation_messages"
+	}
 	t, ok := c.Tool(mcpName)
 	if !ok {
 		return 0
