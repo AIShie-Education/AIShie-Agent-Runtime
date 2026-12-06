@@ -13,9 +13,9 @@ type consolidatedSpec struct {
 }
 
 var consolidatedMCPTools = map[string]consolidatedSpec{
-	"me_read":                    {field: "view", ops: map[string]string{"profile": "me_get", "memberships": "me_memberships", "conversations": "me_conversations", "credentials": "credential_list"}},
-	"credential_manage":          {field: "action", ops: map[string]string{"issue_token": "credential_issue_token", "set_password": "credential_set_password", "revoke": "credential_revoke"}},
-	"agent_read":                 {field: "view", ops: map[string]string{"list": "agent_list", "get": "agent_get", "credentials": "agent_list_credentials"}},
+	"me_read":                    {field: "view", ops: map[string]string{"profile": "me_get", "memberships": "me_memberships", "conversations": "me_conversations", "credentials": "credential_list"}}, //nolint:gosec // MCP tool dispatch names, not credentials.
+	"credential_manage":          {field: "action", ops: map[string]string{"issue_token": "credential_issue_token", "set_password": "credential_set_password", "revoke": "credential_revoke"}},         //nolint:gosec // MCP tool dispatch names, not credentials.
+	"agent_read":                 {field: "view", ops: map[string]string{"list": "agent_list", "get": "agent_get", "credentials": "agent_list_credentials"}},                                           //nolint:gosec // MCP tool dispatch names, not credentials.
 	"agent_manage":               {field: "action", ops: map[string]string{"create": "agent_create", "update": "agent_update", "suspend": "agent_suspend", "reactivate": "agent_reactivate", "withdraw": "agent_withdraw", "issue_token": "agent_issue_token", "revoke_credential": "agent_revoke_credential"}},
 	"oauth_client_manage":        {field: "action", ops: map[string]string{"create": "oauth_client_create", "rotate": "oauth_client_rotate", "revoke": "oauth_client_revoke"}},
 	"actor_read":                 {field: "view", ops: map[string]string{"get": "actor_get", "list": "actor_list", "credentials": "actor_list_credentials", "lookup": "actor_lookup_by_email"}},
