@@ -77,11 +77,11 @@ func (c *RESTCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	if c.cat == nil {
 		return nil, &ProtocolError{Message: "the REST transport has no catalogue"}
 	}
-	t, ok := c.cat.Tool(tool)
-	if !ok {
-		return nil, &ProtocolError{Message: fmt.Sprintf("%s is not in Core's catalogue", clip(tool, 64))}
+	t, cleanArgs, err := c.cat.resolveRESTTool(tool, args)
+	if err != nil {
+		return nil, err
 	}
-	r, err := buildRequest(t, args)
+	r, err := buildRequest(t, cleanArgs)
 	if err != nil {
 		return nil, err
 	}

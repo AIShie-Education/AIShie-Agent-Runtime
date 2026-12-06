@@ -21,7 +21,7 @@ function textStream(options: StreamOptions): ReturnType<RunDependencies["streamT
     fullStream: (async function* () {
       options.onStepStart?.({} as never);
       const tools = options.tools ?? {};
-      if (tools.document_get) await execute(tools, "document_get", { document_id: "doc-1", version_id: "version-1" }, "call-1");
+      if (tools.document_read) await execute(tools, "document_read", { view: "get", document_id: "doc-1", version_id: "version-1" }, "call-1");
       yield { type: "text-delta", id: "text-1", text: "answer" };
       yield { type: "finish", finishReason: "stop", rawFinishReason: "stop", totalUsage: {} };
     })(),
@@ -57,12 +57,12 @@ function hangingStream(options: StreamOptions): ReturnType<RunDependencies["stre
 
 describe("executeRun event contract", () => {
   it("streams steps, safe tool events, text, usage, sources and write counts, then closes every client", async () => {
-    const client = new FakeMCP([definition("document_get")], () => ({ status: "executed", result: documentResult() }));
+    const client = new FakeMCP([definition("document_read")], () => ({ status: "executed", result: documentResult() }));
     const deps = dependencies(client, (options) => textStream(options));
     const events: RunnerEvent[] = [];
     await executeRun(request(), (event) => events.push(event), undefined, deps);
     expect(events.map((event) => event.type)).toEqual(["step", "tool_start", "tool_end", "text_delta", "done"]);
-    expect(events[1]).toMatchObject({ type: "tool_start", id: "call-1", name: "document_get" });
+    expect(events[1]).toMatchObject({ type: "tool_start", id: "call-1", name: "document_read" });
     expect(events[2]).toMatchObject({ type: "tool_end", target: "Week 3 Slides" });
     expect(events.at(-1)).toMatchObject({
       type: "done",
@@ -80,7 +80,7 @@ describe("executeRun event contract", () => {
   });
 
   it("turns the internal deadline into timeout and still closes MCP", async () => {
-    const client = new FakeMCP([definition("document_get")]);
+    const client = new FakeMCP([definition("document_read")]);
     const deps = dependencies(client, hangingStream);
     await expect(executeRun(request({ limits: { timeout_ms: 20 } }), () => undefined, undefined, deps)).rejects.toMatchObject({ kind: "timeout", retryable: true });
     expect(client.close).toHaveBeenCalledOnce();
@@ -88,7 +88,7 @@ describe("executeRun event contract", () => {
   });
 
   it("aborts a live provider stream on external disconnect and classifies it aborted", async () => {
-    const client = new FakeMCP([definition("document_get")]);
+    const client = new FakeMCP([definition("document_read")]);
     const deps = dependencies(client, hangingStream);
     const controller = new AbortController();
     const running = executeRun(request(), () => undefined, controller.signal, deps);
@@ -99,7 +99,7 @@ describe("executeRun event contract", () => {
   });
 
   it("accepts lightweight image parts", async () => {
-    const client = new FakeMCP([definition("document_get")]);
+    const client = new FakeMCP([definition("document_read")]);
     let seenParts = false;
     const stream: RunDependencies["streamText"] = ((options: StreamOptions) => {
       seenParts = JSON.stringify(options.messages).includes("image/png") && JSON.stringify(options.messages).includes("aGVsbG8=");

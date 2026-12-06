@@ -154,10 +154,20 @@ func (f *coreStub) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(request.Params, &params)
 		var result any
 		switch params.Name {
-		case "me_get":
-			result = f.actor
-		case "me_memberships":
-			result = map[string]any{"memberships": f.memberships}
+		case "me_read":
+			var args struct {
+				View string `json:"view"`
+			}
+			_ = json.Unmarshal(params.Arguments, &args)
+			switch args.View {
+			case "profile":
+				result = f.actor
+			case "memberships":
+				result = map[string]any{"memberships": f.memberships}
+			default:
+				http.Error(w, "unknown view", http.StatusBadRequest)
+				return
+			}
 		default:
 			http.Error(w, "unknown tool", http.StatusBadRequest)
 			return
@@ -244,7 +254,7 @@ func newFixture(t *testing.T, options fixtureOptions) *fixture {
 	}
 	courseSettings := options.courseSettings
 	if len(courseSettings) == 0 && !options.school {
-		courseSettings = json.RawMessage(`{"model":{"model":"gpt-course"},"prompt_append_text":"course rules","tools":{"deny":["document_text"]}}`)
+		courseSettings = json.RawMessage(`{"model":{"model":"gpt-course"},"prompt_append_text":"course rules","tools":{"deny":["document_read"]}}`)
 	}
 	if len(courseSettings) > 0 {
 		if err := st.PutHostedCourse(ctx, store.HostedCourse{AgentID: runtimeAgent, CourseID: courseID, Settings: courseSettings}); err != nil {

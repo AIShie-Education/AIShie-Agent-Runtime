@@ -20,18 +20,22 @@ func NewClient(c Caller) *Client { return &Client{c: c} }
 // Caller is the Caller underneath.
 func (c *Client) Caller() Caller { return c.c }
 
-// Me is me_get: it checks the token and names the agent's actor.
+// Me is me_read (view=profile): it checks the token and names the agent's actor.
 func (c *Client) Me(ctx context.Context) (*Actor, error) {
 	var a Actor
-	return &a, c.read(ctx, "me_get", struct{}{}, &a)
+	return &a, c.read(ctx, "me_read", struct {
+		View string `json:"view"`
+	}{"profile"}, &a)
 }
 
-// Memberships is me_memberships: every seat.
+// Memberships is me_read (view=memberships): every seat.
 func (c *Client) Memberships(ctx context.Context) ([]Membership, error) {
 	var r struct {
 		Memberships []Membership `json:"memberships"`
 	}
-	err := c.read(ctx, "me_memberships", struct{}{}, &r)
+	err := c.read(ctx, "me_read", struct {
+		View string `json:"view"`
+	}{"memberships"}, &r)
 	return r.Memberships, err
 }
 
@@ -70,26 +74,28 @@ type MessagesQuery struct {
 	Limit int
 }
 
-// Messages is conversation_messages.
+// Messages is conversation_read (view=messages).
 func (c *Client) Messages(ctx context.Context, courseID, conversationID string, q MessagesQuery) (*Messages, error) {
 	var r Messages
-	err := c.read(ctx, "conversation_messages", struct {
+	err := c.read(ctx, "conversation_read", struct {
+		View           string `json:"view"`
 		CourseID       string `json:"course_id"`
 		ConversationID string `json:"conversation_id"`
 		AfterSeq       *int64 `json:"after_seq,omitempty"`
 		BeforeSeq      *int64 `json:"before_seq,omitempty"`
 		Limit          int    `json:"limit,omitempty"`
-	}{courseID, conversationID, q.AfterSeq, q.BeforeSeq, q.Limit}, &r)
+	}{"messages", courseID, conversationID, q.AfterSeq, q.BeforeSeq, q.Limit}, &r)
 	return &r, err
 }
 
-// Conversation is conversation_get.
+// Conversation is conversation_read (view=get).
 func (c *Client) Conversation(ctx context.Context, courseID, conversationID string) (*Conversation, error) {
 	var r Conversation
-	err := c.read(ctx, "conversation_get", struct {
+	err := c.read(ctx, "conversation_read", struct {
+		View           string `json:"view"`
 		CourseID       string `json:"course_id"`
 		ConversationID string `json:"conversation_id"`
-	}{courseID, conversationID}, &r)
+	}{"get", courseID, conversationID}, &r)
 	return &r, err
 }
 
@@ -108,17 +114,18 @@ func (c *Client) Events(ctx context.Context, courseID string, sinceSeq int64, li
 	return &r, err
 }
 
-// ActionsMine is action_list_mine after the action id after ("" for the
+// ActionsMine is action_list (view=mine) after the action id after ("" for the
 // start), oldest first. limit 0 is Core's default (50); at most 200.
 func (c *Client) ActionsMine(ctx context.Context, courseID, after string, excludeTypes []string, limit int) (*Actions, error) {
 	var r Actions
 	args := struct {
+		View         string   `json:"view"`
 		CourseID     string   `json:"course_id"`
 		ExcludeTypes []string `json:"exclude_types,omitempty"`
 		After        string   `json:"after,omitempty"`
 		Limit        int      `json:"limit,omitempty"`
-	}{courseID, excludeTypes, after, limit}
-	err := c.read(ctx, "action_list_mine", args, &r)
+	}{"mine", courseID, excludeTypes, after, limit}
+	err := c.read(ctx, "action_list", args, &r)
 	return &r, err
 }
 

@@ -454,3 +454,41 @@ func TestRESTFollowsNoRedirect(t *testing.T) {
 		t.Error("the caller's own client was changed")
 	}
 }
+
+func TestRESTCallerConsolidatedMCP(t *testing.T) {
+	cat := testCatalogue(t)
+	const C, X, A = "0192f3c1-0000-7000-8000-00000000000c", "0192f3c1-0000-7000-8000-00000000000a", "0192f3c1-0000-7000-8000-00000000000b"
+	srv, seen := newFakeREST(t, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"status": "executed", "result": map[string]any{}})
+	})
+	rc := NewRESTCaller(RESTOptions{BaseURL: srv.URL, Token: testToken, Catalogue: cat})
+	ctx := context.Background()
+
+	cases := []struct {
+		tool, args, method, wantPath, wantQuery, key string
+	}{
+		{"me_read", `{"view":"profile"}`, "GET", "/v1/me", "", ""},
+		{"me_read", `{"view":"memberships"}`, "GET", "/v1/me/memberships", "", ""},
+		{"conversation_read", `{"view":"messages","course_id":"` + C + `","conversation_id":"` + X + `","limit":30}`, "GET", "/v1/courses/" + C + "/conversations/" + X + "/messages", "limit=30", ""},
+		{"conversation_read", `{"view":"get","course_id":"` + C + `","conversation_id":"` + X + `"}`, "GET", "/v1/courses/" + C + "/conversations/" + X, "", ""},
+		{"conversation_read", `{"view":"attachment","course_id":"` + C + `","attachment_id":"` + A + `"}`, "GET", "/v1/courses/" + C + "/conversation-attachments/" + A, "", ""},
+		{"action_list", `{"view":"mine","course_id":"` + C + `","limit":10}`, "GET", "/v1/courses/" + C + "/actions/mine", "limit=10", ""},
+		{"materials_search", `{"course_id":"` + C + `","query":"sort"}`, "GET", "/v1/courses/" + C + "/materials/search", "query=sort", ""},
+		{"grade_write", `{"action":"submit","course_id":"` + C + `","submission_id":"` + A + `","score":85,"idempotency_key":"g1"}`, "POST", "/v1/courses/" + C + "/grades", "", "g1"},
+	}
+	for _, tc := range cases {
+		if _, err := rc.Call(ctx, tc.tool, json.RawMessage(tc.args)); err != nil {
+			t.Fatalf("%s(%s): %v", tc.tool, tc.args, err)
+		}
+	}
+	reqs := seen()
+	if len(reqs) != len(cases) {
+		t.Fatalf("got %d requests, want %d", len(reqs), len(cases))
+	}
+	for i, tc := range cases {
+		gotKey := reqs[i].Header.Get("Idempotency-Key")
+		if reqs[i].Method != tc.method || reqs[i].Path != tc.wantPath || reqs[i].Query != tc.wantQuery || gotKey != tc.key {
+			t.Errorf("%s: got %s %s?%s key=%q, want %s %s?%s key=%q", tc.tool, reqs[i].Method, reqs[i].Path, reqs[i].Query, gotKey, tc.method, tc.wantPath, tc.wantQuery, tc.key)
+		}
+	}
+}

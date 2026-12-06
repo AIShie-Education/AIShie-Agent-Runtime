@@ -140,15 +140,15 @@ func generationError(err error) error {
 
 func runnerStepKind(tool string) string {
 	switch tool {
-	case "document_get", "document_text":
+	case "document_read":
 		return "reading_document"
-	case "document_list", "course_materials_search":
+	case "materials_search":
 		return "listing_documents"
-	case "assignment_get":
+	case "assignment_read":
 		return "reading_assignment"
-	case "submission_get":
+	case "submission_read":
 		return "reading_submission"
-	case "memory_search":
+	case "memory_read":
 		return "searching_memory"
 	default:
 		return "tool"

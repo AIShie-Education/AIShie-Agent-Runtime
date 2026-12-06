@@ -63,11 +63,11 @@ func TestPrepareHostedCourseAttachmentsAndToolPolicy(t *testing.T) {
 	if !strings.Contains(primary.Request.SystemPrompt, "course rules") || !strings.Contains(primary.Request.SystemPrompt, "Core Agent") {
 		t.Errorf("system prompt lacks course override or Core display name: %q", primary.Request.SystemPrompt)
 	}
-	if !primary.Request.AllowWrites || !slices.Contains(primary.Request.AllowedTools, "assignment_create") ||
-		!slices.Contains(primary.Request.AllowedTools, "course_get") || slices.Contains(primary.Request.AllowedTools, "document_text") {
+	if !primary.Request.AllowWrites || !slices.Contains(primary.Request.AllowedTools, "assignment_write") ||
+		!slices.Contains(primary.Request.AllowedTools, "course_read") || slices.Contains(primary.Request.AllowedTools, "document_read") {
 		t.Errorf("tool policy = writes %v allowed %v", primary.Request.AllowWrites, primary.Request.AllowedTools)
 	}
-	if !slices.Contains(primary.Request.DeniedTools, "document_text") {
+	if !slices.Contains(primary.Request.DeniedTools, "document_read") {
 		t.Errorf("denied tools = %v", primary.Request.DeniedTools)
 	}
 	last := primary.Request.Messages[len(primary.Request.Messages)-1]

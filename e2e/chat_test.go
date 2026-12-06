@@ -57,7 +57,7 @@ func TestARChatEndToEnd(t *testing.T) {
 		search, read := mock.searchCalls, mock.documentReads
 		mock.mu.Unlock()
 		if search == 0 || read == 0 {
-			t.Fatalf("MCP tools were not exercised: search=%d document_get=%d", search, read)
+			t.Fatalf("MCP tools were not exercised: search=%d document_read=%d", search, read)
 		}
 	})
 
@@ -720,7 +720,7 @@ func (m *mockChatModel) serve(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		m.searchCalls++
 		m.mu.Unlock()
-		m.tool(w, "call_search", "course_materials_search", `{"query":"quicksort pivot"}`)
+		m.tool(w, "call_search", "materials_search", `{"query":"quicksort pivot"}`)
 	case strings.Contains(text, "How does quicksort choose a pivot?") && strings.Contains(text, `"role":"tool"`) && m.documentReads == 0:
 		id := regexp.MustCompile(`"document_id"\s*:\s*"([^"]+)"`).FindStringSubmatch(strings.ReplaceAll(text, `\"`, `"`))
 		if len(id) != 2 {
@@ -730,7 +730,7 @@ func (m *mockChatModel) serve(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		m.documentReads++
 		m.mu.Unlock()
-		m.tool(w, "call_read", "document_get", `{"document_id":`+strconvQuote(id[1])+`}`)
+		m.tool(w, "call_read", "document_read", `{"view":"get","document_id":`+strconvQuote(id[1])+`}`)
 	case strings.Contains(text, "How does quicksort choose a pivot?"):
 		m.text(w, "Quicksort chooses a pivot.")
 	case strings.Contains(text, "Please answer with approval."):

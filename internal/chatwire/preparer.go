@@ -311,8 +311,8 @@ func (w *Wiring) systemPrompt(eff *config.Effective, identity *CoreIdentity, mem
 		agentName = identity.Actor.DisplayName
 	}
 	search := ""
-	if slices.Contains(policy.allowed, "course_materials_search") {
-		search = "course_materials_search"
+	if slices.Contains(policy.allowed, "materials_search") {
+		search = "materials_search"
 	}
 	system, _ := prompt.System(prompt.Input{
 		Base: base, Append: appendText,

@@ -43,9 +43,12 @@ export class SourceCollector {
 
   observe(tool: string, args: Record<string, unknown>, envelope: CoreEnvelope): void {
     if (envelope.status !== "executed") return;
-    if (tool === "course_materials_search") { this.observeSearch(envelope.result); return; }
-    if (tool === "document_get") this.observeDocumentGet(args, envelope.result);
-    if (tool === "document_text") this.observeDocumentText(args, envelope.result);
+    if (tool === "materials_search") { this.observeSearch(envelope.result); return; }
+    if (tool === "document_read") {
+      const view = stringField(args, "view");
+      if (view === "get") this.observeDocumentGet(args, envelope.result);
+      else if (view === "text") this.observeDocumentText(args, envelope.result);
+    }
   }
 
   private observeSearch(result: unknown): void {
@@ -57,8 +60,9 @@ export class SourceCollector {
       const read = asRecord(hit?.read);
       const tool = stringField(read, "tool");
       const args = asRecord(read?.arguments);
-      if (!hit || !read || !args || (tool !== "document_get" && tool !== "document_text")) continue;
-      const key = this.key(tool, args);
+      const view = stringField(args, "view");
+      if (!hit || !read || !args || tool !== "document_read" || (view !== "get" && view !== "text")) continue;
+      const key = this.key("document_read", args);
       const where = locator(hit.where);
       const next: Hit = {
         key,
@@ -84,7 +88,7 @@ export class SourceCollector {
     const versionID = stringField(version, "id");
     const body = stringField(version, "body_md").trim();
     if (!documentID || !versionID) { if (body) this.glimpsed = true; return; }
-    if (body) this.add(args, "document_get", { document_id: documentID, version_id: versionID });
+    if (body) this.add(args, "document_read", { document_id: documentID, version_id: versionID });
     const files = version.files;
     if (!Array.isArray(files)) return;
     for (const raw of files) {
@@ -95,7 +99,7 @@ export class SourceCollector {
       if (!fileBody.trim()) continue;
       if (!fileID) { this.glimpsed = true; continue; }
       const part = numberField(file, "part") ?? 1;
-      this.add(args, "document_get", {
+      this.add(args, "document_read", {
         document_id: documentID,
         version_id: versionID,
         file_id: fileID,
@@ -113,7 +117,7 @@ export class SourceCollector {
     const versionID = stringField(out, "version_id");
     const fileID = stringField(out, "file_id");
     if (!documentID || !versionID || !fileID) { this.glimpsed = true; return; }
-    this.add(args, "document_text", {
+    this.add(args, "document_read", {
       document_id: documentID,
       version_id: versionID,
       file_id: fileID,
@@ -126,7 +130,7 @@ export class SourceCollector {
     const hit = this.hits.get(this.key(tool, args));
     if (hit && !hit.several && source.file_id) {
       if (source.page === undefined && source.slide === undefined && hit.kind && hit.n) source[hit.kind] = hit.n;
-      if (tool === "document_text" && args.part === undefined && hit.part) source.part = hit.part;
+      if (tool === "document_read" && stringField(args, "view") === "text" && args.part === undefined && hit.part) source.part = hit.part;
     }
     if (this.read.length < 20 && !this.read.some((existing) => sameSource(existing, source))) this.read.push(source);
   }
@@ -139,22 +143,25 @@ export class SourceCollector {
 
   target(tool: string, args: Record<string, unknown>, envelope: CoreEnvelope): string | undefined {
     if (envelope.status !== "executed") return undefined;
-    if (tool === "course_materials_search") {
+    if (tool === "materials_search") {
       const hits = asRecord(envelope.result)?.hits;
       if (!Array.isArray(hits)) return undefined;
       const titles = new Set(hits.map((hit) => oneLine(stringField(hit, "title"))).filter(Boolean));
       return titles.size === 1 ? [...titles][0] : undefined;
     }
-    if (tool === "document_get") {
-      const doc = asRecord(envelope.result);
-      const version = asRecord(doc?.version);
-      if (stringField(doc, "kind") !== "material" || stringField(doc, "status") !== "active" ||
-        !boolField(version, "published") || doc?.purged_at || asRecord(doc?.purged) || asRecord(version?.purged)) return undefined;
-      return oneLine(stringField(doc, "title")) || undefined;
-    }
-    if (tool === "document_text") {
-      const title = this.hits.get(this.key(tool, args))?.title;
-      return title || undefined;
+    if (tool === "document_read") {
+      const view = stringField(args, "view");
+      if (view === "get") {
+        const doc = asRecord(envelope.result);
+        const version = asRecord(doc?.version);
+        if (stringField(doc, "kind") !== "material" || stringField(doc, "status") !== "active" ||
+          !boolField(version, "published") || doc?.purged_at || asRecord(doc?.purged) || asRecord(version?.purged)) return undefined;
+        return oneLine(stringField(doc, "title")) || undefined;
+      }
+      if (view === "text") {
+        const title = this.hits.get(this.key("document_read", args))?.title;
+        return title || undefined;
+      }
     }
     return undefined;
   }
